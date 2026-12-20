@@ -20,7 +20,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 2>&1 | tee ci-logs/configure.log
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee ci-logs/configure.log
 
       - name: Build
         shell: bash
@@ -34,7 +34,9 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          ./build/LoxEngineTests_artefacts/Release/LoxEngineTests.exe 2>&1 | tee ci-logs/engine-tests.log
+          tests=$(find build -name "LoxEngineTests.exe" | head -1)
+          echo "tests: $tests"
+          "$tests" 2>&1 | tee ci-logs/engine-tests.log
 
       - name: App self test
         shell: bash
