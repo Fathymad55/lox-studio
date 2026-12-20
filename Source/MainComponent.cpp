@@ -392,7 +392,7 @@ void MainComponent::timerCallback()
 
     toolbar.setPositionText (formatPosition (position));
     toolbar.setTransport (engine.isPlaying(), project.data.loopEnabled, project.data.metronome);
-    toolbar.setCpu (audioStarted ? deviceManager.getCpuUsage() : 0.0);
+    toolbar.setCpu (audioStarted ? deviceManager.getCpuUsage() : 0.0);  // 0% until a device is open
     toolbar.setMasterLevels (engine.getMasterPeak (0), engine.getMasterPeak (1));
 
     playlist.updatePlayhead (position);

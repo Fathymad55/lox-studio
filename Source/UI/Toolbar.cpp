@@ -96,7 +96,7 @@ Toolbar::Toolbar()
     addAndMakeVisible (masterMeterLeft);
     addAndMakeVisible (masterMeterRight);
 
-    cpuLabel.setText ("CPU --", juce::dontSendNotification);
+    cpuLabel.setText ("CPU 0%", juce::dontSendNotification);
     cpuLabel.setFont (LoxLookAndFeel::labelFont (11.0f));
     cpuLabel.setColour (juce::Label::textColourId, LoxLookAndFeel::textDim());
     cpuLabel.setJustificationType (juce::Justification::centredRight);

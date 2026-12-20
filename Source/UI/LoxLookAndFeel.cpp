@@ -239,6 +239,11 @@ void IconButton::buildPath()
 {
     path.clear();
 
+    // Icons are drawn as filled shapes. Anything made of thin lines is stroked into a
+    // filled outline first, otherwise a zero-area path would paint nothing.
+    juce::Path strokes;
+    const juce::PathStrokeType stroke (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
     switch (icon)
     {
         case Icon::play:
@@ -252,8 +257,9 @@ void IconButton::buildPath()
         case Icon::loop:
         {
             juce::Path arc;
-            arc.addCentredArc (12.0f, 12.0f, 7.5f, 7.5f, 0.0f, 0.6f, juce::MathConstants<float>::twoPi - 0.9f, true);
-            juce::PathStrokeType (2.4f).createStrokedPath (path, arc);
+            arc.addCentredArc (12.0f, 12.0f, 7.5f, 7.5f, 0.0f, 0.6f,
+                               juce::MathConstants<float>::twoPi - 0.9f, true);
+            stroke.createStrokedPath (path, arc);
             path.addTriangle (17.5f, 3.5f, 21.0f, 8.5f, 14.0f, 8.5f);
             break;
         }
@@ -264,16 +270,15 @@ void IconButton::buildPath()
             path.lineTo (13.5f, 5.0f);
             path.lineTo (16.0f, 20.0f);
             path.closeSubPath();
-            path.startNewSubPath (12.0f, 15.0f);
-            path.lineTo (17.5f, 7.0f);
+            strokes.startNewSubPath (12.0f, 15.0f);
+            strokes.lineTo (17.5f, 7.0f);
+            stroke.createStrokedPath (path, strokes);
             break;
 
         case Icon::newProject:
             path.addRoundedRectangle (5.0f, 3.5f, 11.0f, 17.0f, 2.0f);
-            path.startNewSubPath (19.0f, 13.0f);
-            path.lineTo (19.0f, 21.0f);
-            path.startNewSubPath (15.0f, 17.0f);
-            path.lineTo (23.0f, 17.0f);
+            path.addRectangle (17.0f, 12.5f, 1.8f, 9.0f);
+            path.addRectangle (13.4f, 16.1f, 9.0f, 1.8f);
             break;
 
         case Icon::openProject:
@@ -293,55 +298,49 @@ void IconButton::buildPath()
             break;
 
         case Icon::exportMix:
-            path.startNewSubPath (12.0f, 4.0f);
-            path.lineTo (12.0f, 14.0f);
-            path.startNewSubPath (7.5f, 10.0f);
-            path.lineTo (12.0f, 14.5f);
-            path.lineTo (16.5f, 10.0f);
-            path.startNewSubPath (4.5f, 19.5f);
-            path.lineTo (19.5f, 19.5f);
+            strokes.startNewSubPath (12.0f, 4.0f);
+            strokes.lineTo (12.0f, 13.5f);
+            strokes.startNewSubPath (7.5f, 9.5f);
+            strokes.lineTo (12.0f, 14.0f);
+            strokes.lineTo (16.5f, 9.5f);
+            strokes.startNewSubPath (4.5f, 19.5f);
+            strokes.lineTo (19.5f, 19.5f);
+            stroke.createStrokedPath (path, strokes);
             break;
 
         case Icon::settings:
-            path.startNewSubPath (4.0f, 8.0f);
-            path.lineTo (20.0f, 8.0f);
-            path.startNewSubPath (4.0f, 16.0f);
-            path.lineTo (20.0f, 16.0f);
-            path.addEllipse (8.0f, 5.5f, 5.0f, 5.0f);
-            path.addEllipse (13.0f, 13.5f, 5.0f, 5.0f);
+            strokes.startNewSubPath (4.0f, 8.0f);
+            strokes.lineTo (20.0f, 8.0f);
+            strokes.startNewSubPath (4.0f, 16.0f);
+            strokes.lineTo (20.0f, 16.0f);
+            stroke.createStrokedPath (path, strokes);
+            path.addEllipse (7.5f, 5.5f, 5.0f, 5.0f);
+            path.addEllipse (12.5f, 13.5f, 5.0f, 5.0f);
             break;
 
         case Icon::plus:
-            path.startNewSubPath (12.0f, 5.0f);
-            path.lineTo (12.0f, 19.0f);
-            path.startNewSubPath (5.0f, 12.0f);
-            path.lineTo (19.0f, 12.0f);
+            path.addRectangle (11.1f, 5.0f, 1.8f, 14.0f);
+            path.addRectangle (5.0f, 11.1f, 14.0f, 1.8f);
             break;
 
         case Icon::minus:
-            path.startNewSubPath (5.0f, 12.0f);
-            path.lineTo (19.0f, 12.0f);
+            path.addRectangle (5.0f, 11.1f, 14.0f, 1.8f);
             break;
 
         case Icon::search:
             path.addEllipse (5.0f, 5.0f, 10.0f, 10.0f);
-            path.startNewSubPath (14.0f, 14.0f);
-            path.lineTo (19.0f, 19.0f);
+            strokes.startNewSubPath (13.6f, 13.6f);
+            strokes.lineTo (19.0f, 19.0f);
+            stroke.createStrokedPath (path, strokes);
             break;
 
         case Icon::waveform:
-            path.startNewSubPath (4.0f, 12.0f);
-            path.lineTo (4.0f, 12.0f);
-            path.startNewSubPath (7.0f, 7.0f);
-            path.lineTo (7.0f, 17.0f);
-            path.startNewSubPath (10.0f, 4.0f);
-            path.lineTo (10.0f, 20.0f);
-            path.startNewSubPath (13.0f, 8.0f);
-            path.lineTo (13.0f, 16.0f);
-            path.startNewSubPath (16.0f, 6.0f);
-            path.lineTo (16.0f, 18.0f);
-            path.startNewSubPath (19.0f, 10.0f);
-            path.lineTo (19.0f, 14.0f);
+            for (int i = 0; i < 6; ++i)
+            {
+                const float x = 4.0f + (float) i * 3.0f;
+                const float half = (i % 2 == 0) ? 3.0f : 6.0f;
+                path.addRectangle (x, 12.0f - half, 1.6f, half * 2.0f);
+            }
             break;
     }
 }

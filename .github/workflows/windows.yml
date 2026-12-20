@@ -49,13 +49,6 @@ jobs:
           echo "----- report.txt -----"
           cat selftest/report.txt
 
-      - name: UI screenshot
-        shell: bash
-        run: |
-          exe=$(find build -name "Lox Studio.exe" | head -1)
-          "$exe" --screenshot "$(pwd)/selftest/ui-window.png"
-          ls -la selftest
-
       - name: Upload build artefacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -88,7 +81,6 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             "$exe" \
             "selftest/ui.png" \
-            "selftest/ui-window.png" \
             "selftest/report.txt" \
             "selftest/mix.wav" \
             --title "Lox Studio ${GITHUB_REF_NAME}" \
