@@ -20,14 +20,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci-logs
-          {
-            echo "=== cmake"; cmake --version | head -2
-            echo "=== VS installs"; ls "/c/Program Files/Microsoft Visual Studio" 2>&1 || true
-            echo "=== vswhere"; "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationVersion 2>&1 || true
-            "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property displayName 2>&1 || true
-            echo "=== generators"; cmake --help 2>&1 | sed -n '/Generators/,/^$/p' | head -40
-          } | tee ci-logs/configure.log
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee -a ci-logs/configure.log
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee ci-logs/configure.log
 
       - name: Build
         shell: bash

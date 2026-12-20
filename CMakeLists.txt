@@ -80,4 +80,6 @@ target_include_directories(LoxEngineTests PRIVATE Source)
 target_link_libraries(LoxEngineTests PRIVATE
     juce::juce_audio_formats
     juce::juce_audio_basics
+    juce::juce_events
+    juce::juce_core
     juce::juce_recommended_config_flags)
