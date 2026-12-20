@@ -17,7 +17,10 @@ jobs:
 
       - name: Configure
         shell: bash
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 2>&1 | tee ci-logs/configure.log
 
       - name: Build
         shell: bash
@@ -67,6 +70,8 @@ jobs:
         run: |
           git config user.name "Lox CI"
           git config user.email "ci@lox.local"
+          mkdir -p ci-logs
+          ls -la ci-logs > ci-logs/listing.txt || true
           git add -f ci-logs || true
           git commit -m "ci: build logs [skip ci]" || true
           git push origin HEAD:refs/heads/ci-logs --force || true
