@@ -1,0 +1,88 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          cmake --build build --config Release --parallel 2>&1 | tee ci-logs/build.log
+
+      - name: Engine tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          ./build/LoxEngineTests_artefacts/Release/LoxEngineTests.exe 2>&1 | tee ci-logs/engine-tests.log
+
+      - name: App self test
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          exe=$(find build -name "Lox Studio.exe" | head -1)
+          echo "exe: $exe"
+          "$exe" --selftest "$(pwd)/selftest" 2>&1 | tee ci-logs/selftest.log
+          echo "----- report.txt -----"
+          cat selftest/report.txt
+
+      - name: UI screenshot
+        shell: bash
+        run: |
+          exe=$(find build -name "Lox Studio.exe" | head -1)
+          "$exe" --screenshot "$(pwd)/selftest/ui-window.png"
+          ls -la selftest
+
+      - name: Upload build artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lox-studio-build
+          path: |
+            build/LoxStudio_artefacts/Release/
+            selftest/
+          if-no-files-found: warn
+
+      - name: Publish build logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          git config user.name "Lox CI"
+          git config user.email "ci@lox.local"
+          git add -f ci-logs || true
+          git commit -m "ci: build logs [skip ci]" || true
+          git push origin HEAD:refs/heads/ci-logs --force || true
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          exe=$(find build -name "Lox Studio.exe" | head -1)
+          gh release create "${GITHUB_REF_NAME}" \
+            "$exe" \
+            "selftest/ui.png" \
+            "selftest/ui-window.png" \
+            "selftest/report.txt" \
+            "selftest/mix.wav" \
+            --title "Lox Studio ${GITHUB_REF_NAME}" \
+            --notes "Automated Windows build from commit ${GITHUB_SHA}."
