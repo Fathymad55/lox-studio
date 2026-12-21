@@ -51,6 +51,7 @@ private:
     AudioEngine& engine;
 
     int channelIndex = 0;
+    int topPitch = 84;
     int scrollSteps = 0;
     int selectedNote = -1;
     int draggingNote = -1;

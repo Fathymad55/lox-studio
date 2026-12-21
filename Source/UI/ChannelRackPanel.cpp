@@ -30,6 +30,23 @@ public:
             addAndMakeVisible (slider);
         };
 
+        auto addCaption = [this] (juce::Label& label, const juce::String& text)
+        {
+            label.setText (text, juce::dontSendNotification);
+            label.setFont (LoxLookAndFeel::labelFont (9.0f, true));
+            label.setColour (juce::Label::textColourId, LoxLookAndFeel::textDim());
+            label.setJustificationType (juce::Justification::centredLeft);
+            addAndMakeVisible (label);
+        };
+
+        addCaption (cutoffCaption, "CUTOFF");
+        addCaption (resonanceCaption, "RES");
+        addCaption (attackCaption, "ATTACK");
+        addCaption (decayCaption, "DECAY");
+        addCaption (sustainCaption, "SUSTAIN");
+        addCaption (releaseCaption, "RELEASE");
+        addCaption (levelCaption, "LEVEL");
+
         setupSlider (cutoffSlider, 60.0, 14000.0, 1.0, " Hz", "Filter cutoff");
         cutoffSlider.setSkewFactor (0.35);
         setupSlider (resonanceSlider, 0.0, 1.0, 0.01, "", "Filter resonance");
@@ -85,15 +102,22 @@ public:
         waveformBox.setBounds (bounds.removeFromTop (24));
         bounds.removeFromTop (4);
 
-        const int sliderHeight = 24;
-        cutoffSlider.setBounds (bounds.removeFromTop (sliderHeight));
-        resonanceSlider.setBounds (bounds.removeFromTop (sliderHeight));
+        const int sliderHeight = 23;
+        auto placeRow = [&bounds] (juce::Label& caption, juce::Slider& slider)
+        {
+            auto row = bounds.removeFromTop (sliderHeight);
+            caption.setBounds (row.removeFromLeft (52));
+            slider.setBounds (row);
+        };
+
+        placeRow (cutoffCaption, cutoffSlider);
+        placeRow (resonanceCaption, resonanceSlider);
         bounds.removeFromTop (2);
-        attackSlider.setBounds (bounds.removeFromTop (sliderHeight));
-        decaySlider.setBounds (bounds.removeFromTop (sliderHeight));
-        sustainSlider.setBounds (bounds.removeFromTop (sliderHeight));
-        releaseSlider.setBounds (bounds.removeFromTop (sliderHeight));
-        levelSlider.setBounds (bounds.removeFromTop (sliderHeight));
+        placeRow (attackCaption, attackSlider);
+        placeRow (decayCaption, decaySlider);
+        placeRow (sustainCaption, sustainSlider);
+        placeRow (releaseCaption, releaseSlider);
+        placeRow (levelCaption, levelSlider);
     }
 
     void applyPatch()
@@ -117,6 +141,8 @@ public:
 private:
     ProjectModel& project;
     juce::Label caption;
+    juce::Label cutoffCaption, resonanceCaption, attackCaption, decayCaption,
+                sustainCaption, releaseCaption, levelCaption;
     juce::ComboBox waveformBox;
     juce::Slider cutoffSlider, resonanceSlider, attackSlider, decaySlider,
                  sustainSlider, releaseSlider, levelSlider;
@@ -296,23 +322,30 @@ void ChannelRackPanel::toggleStep (int channelIndex, int step)
         return;
 
     auto& notes = project.data.channels[(size_t) channelIndex].notes;
-    const int pitch = 60;
 
-    for (size_t i = 0; i < notes.size(); ++i)
+    // A step that already holds notes clears them; an empty step gets one note.
+    bool hadNotes = false;
+
+    for (int i = (int) notes.size() - 1; i >= 0; --i)
     {
-        if (notes[i].step == step && notes[i].pitch == pitch)
+        if (notes[(size_t) i].step == step)
         {
-            notes.erase (notes.begin() + (long) i);
-            project.notifyChanged();
-            repaint();
-            return;
+            notes.erase (notes.begin() + i);
+            hadNotes = true;
         }
+    }
+
+    if (hadNotes)
+    {
+        project.notifyChanged();
+        repaint();
+        return;
     }
 
     Note note;
     note.step = step;
     note.lengthSteps = 1;
-    note.pitch = pitch;
+    note.pitch = 60;
     note.velocity = 0.8f;
     project.addNote (channelIndex, note);
     repaint();
@@ -376,11 +409,10 @@ void ChannelRackPanel::drawChannelRow (juce::Graphics& g, int index, juce::Recta
 
         for (const auto& note : channel.notes)
         {
-            if (note.step == step && note.pitch == 60)
+            if (note.step == step)
             {
                 active = true;
-                velocity = note.velocity;
-                break;
+                velocity = juce::jmax (velocity, note.velocity);
             }
         }
 

@@ -31,13 +31,34 @@ void PianoRollPanel::setChannel (int index)
 {
     channelIndex = index;
     selectedNote = -1;
-    repaint();
+    scrollSteps = 0;
+    refreshFromProject();
 }
 
 void PianoRollPanel::refreshFromProject()
 {
     if (channelIndex >= (int) project.data.channels.size())
         channelIndex = juce::jmax (0, (int) project.data.channels.size() - 1);
+
+    // Keep the channel's notes in view: centre the visible pitch range on them.
+    int lowest = 127;
+    int highest = 0;
+
+    if (channelIndex >= 0 && channelIndex < (int) project.data.channels.size())
+    {
+        for (const auto& note : project.data.channels[(size_t) channelIndex].notes)
+        {
+            lowest = juce::jmin (lowest, note.pitch);
+            highest = juce::jmax (highest, note.pitch);
+        }
+    }
+
+    const int visibleRows = juce::jmax (8, (getHeight() - headerHeight - velocityLaneHeight) / rowHeight);
+
+    if (lowest <= highest)
+        topPitch = juce::jlimit (12, 120, highest + juce::jmax (2, visibleRows / 4));
+    else
+        topPitch = juce::jlimit (12, 120, 72);
 
     repaint();
 }
@@ -58,7 +79,7 @@ void PianoRollPanel::setPlayheadSeconds (double seconds)
 
 int PianoRollPanel::pitchForY (int y) const
 {
-    return highestPitch - (y - headerHeight) / rowHeight;
+    return topPitch - (y - headerHeight) / rowHeight;
 }
 
 int PianoRollPanel::stepForX (int x) const
@@ -69,7 +90,7 @@ int PianoRollPanel::stepForX (int x) const
 juce::Rectangle<int> PianoRollPanel::rectForNote (int pitch, int step, int lengthSteps) const
 {
     return { keyboardWidth + (step - scrollSteps) * stepWidth,
-             headerHeight + (highestPitch - pitch) * rowHeight,
+             headerHeight + (topPitch - pitch) * rowHeight,
              juce::jmax (stepWidth / 2, lengthSteps * stepWidth),
              rowHeight };
 }
@@ -166,7 +187,7 @@ void PianoRollPanel::paint (juce::Graphics& g)
     // Rows and keyboard
     for (int row = 0; row < visibleRows; ++row)
     {
-        const int pitch = highestPitch - row;
+        const int pitch = topPitch - row;
         const int y = headerHeight + row * rowHeight;
 
         const bool black = isBlackKey (pitch);
@@ -404,16 +425,26 @@ void PianoRollPanel::mouseUp (const juce::MouseEvent&)
     draggingVelocity = false;
 }
 
-void PianoRollPanel::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+void PianoRollPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    const int steps = project.data.patternLengthSteps;
-    const int visibleSteps = juce::jmax (1, (getWidth() - keyboardWidth) / stepWidth);
-    const int maxScroll = juce::jmax (0, steps - visibleSteps);
+    if (e.mods.isShiftDown())
+    {
+        const int steps = project.data.patternLengthSteps;
+        const int visibleSteps = juce::jmax (1, (getWidth() - keyboardWidth) / stepWidth);
+        const int maxScroll = juce::jmax (0, steps - visibleSteps);
 
-    if (wheel.deltaX > 0.0f || wheel.deltaY < 0.0f)
-        scrollSteps = juce::jmin (maxScroll, scrollSteps + 2);
+        if (wheel.deltaY < 0.0f)
+            scrollSteps = juce::jmin (maxScroll, scrollSteps + 2);
+        else
+            scrollSteps = juce::jmax (0, scrollSteps - 2);
+    }
     else
-        scrollSteps = juce::jmax (0, scrollSteps - 2);
+    {
+        if (wheel.deltaY < 0.0f)
+            topPitch = juce::jmin (120, topPitch + 2);
+        else
+            topPitch = juce::jmax (12, topPitch - 2);
+    }
 
     repaint();
 }
