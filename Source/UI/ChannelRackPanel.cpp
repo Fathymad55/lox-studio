@@ -103,7 +103,7 @@ public:
         bounds.removeFromTop (4);
 
         const int sliderHeight = 23;
-        auto placeRow = [&bounds] (juce::Label& caption, juce::Slider& slider)
+        auto placeRow = [&bounds, sliderHeight] (juce::Label& caption, juce::Slider& slider)
         {
             auto row = bounds.removeFromTop (sliderHeight);
             caption.setBounds (row.removeFromLeft (52));
