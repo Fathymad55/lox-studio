@@ -1,0 +1,59 @@
+MSBuild version 18.13.1-1.26561.2+ed0dd0e9b for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Generating LoxStudio_artefacts/JuceLibraryCode/LoxStudio_resources.rc
+  Generating LoxEngineTests_artefacts/JuceLibraryCode/LoxEngineTests_resources.rc
+  Building Custom Rule D:/a/lox-studio/lox-studio/CMakeLists.txt
+  Building Custom Rule D:/a/lox-studio/lox-studio/CMakeLists.txt
+  LoxEngineTests_rc_lib.vcxproj -> D:\a\lox-studio\lox-studio\build\LoxEngineTests_rc_lib.dir\Release\LoxEngineTests_rc_lib.lib
+  LoxStudio_rc_lib.vcxproj -> D:\a\lox-studio\lox-studio\build\LoxStudio_rc_lib.dir\Release\LoxStudio_rc_lib.lib
+  Building Custom Rule D:/a/lox-studio/lox-studio/CMakeLists.txt
+  Building Custom Rule D:/a/lox-studio/lox-studio/CMakeLists.txt
+  engine_tests.cpp
+  ProjectModel.cpp
+  AudioFileCache.cpp
+  Synth.cpp
+  Main.cpp
+  MainComponent.cpp
+  SelfTest.cpp
+  LoxLookAndFeel.cpp
+  AudioEngine.cpp
+  juce_audio_formats.cpp
+  juce_audio_basics.cpp
+  juce_core.cpp
+  Toolbar.cpp
+  BrowserPanel.cpp
+  PlaylistPanel.cpp
+  juce_events.cpp
+  MixerPanel.cpp
+  MeterComponent.cpp
+  Dialogs.cpp
+  ChannelRackPanel.cpp
+  PianoRollPanel.cpp
+  ProjectModel.cpp
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(108,46): error C3493: 'sliderHeight' cannot be implicitly captured because no default capture mode has been specified [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(113,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(114,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(116,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(117,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(118,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(119,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+D:\a\lox-studio\lox-studio\Source\UI\ChannelRackPanel.cpp(120,9): error C2064: term does not evaluate to a function taking 2 arguments [D:\a\lox-studio\lox-studio\build\LoxStudio.vcxproj]
+  AudioFileCache.cpp
+  Synth.cpp
+  AudioEngine.cpp
+  juce_audio_utils.cpp
+  juce_audio_processors.cpp
+  juce_audio_processors_ara.cpp
+  juce_audio_processors_lv2_libs.cpp
+  juce_gui_extra.cpp
+  LoxEngineTests.vcxproj -> D:\a\lox-studio\lox-studio\build\LoxEngineTests_artefacts\Release\LoxEngineTests.exe
+  juce_gui_basics.cpp
+  juce_graphics.cpp
+  juce_events.cpp
+  juce_core.cpp
+  juce_data_structures.cpp
+  juce_audio_basics.cpp
+  juce_audio_formats.cpp
+  juce_audio_devices.cpp

@@ -1,0 +1,6 @@
+total 12
+drwxr-xr-x 1 runneradmin 197121    0 Dec 21 05:39 .
+drwxr-xr-x 1 runneradmin 197121    0 Dec 21 05:36 ..
+-rw-r--r-- 1 runneradmin 197121 3260 Dec 21 05:39 build.log
+-rw-r--r-- 1 runneradmin 197121 1047 Dec 21 05:37 configure.log
+-rw-r--r-- 1 runneradmin 197121    0 Dec 21 05:39 listing.txt
