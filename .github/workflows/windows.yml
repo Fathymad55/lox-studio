@@ -81,6 +81,8 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             "$exe" \
             "selftest/ui.png" \
+            "selftest/ui-rack.png" \
+            "selftest/ui-piano.png" \
             "selftest/report.txt" \
             "selftest/mix.wav" \
             --title "Lox Studio ${GITHUB_REF_NAME}" \

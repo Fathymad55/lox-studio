@@ -190,7 +190,9 @@ namespace
 //==============================================================================
 MainComponent::MainComponent()
     : playlist (project, cache, engine),
-      mixer (project, engine)
+      mixer (project, engine),
+      channelRack (project, engine),
+      pianoRoll (project, engine)
 {
     setOpaque (true);
 
@@ -198,6 +200,25 @@ MainComponent::MainComponent()
     addAndMakeVisible (browser);
     addAndMakeVisible (playlist);
     addAndMakeVisible (mixer);
+    addAndMakeVisible (channelRack);
+    addAndMakeVisible (pianoRoll);
+
+    for (auto* tab : { &mixerTab, &rackTab, &pianoTab })
+    {
+        tab->setColour (juce::TextButton::buttonColourId, LoxLookAndFeel::panelRaised());
+        tab->setClickingTogglesState (false);
+        tab->setWantsKeyboardFocus (false);
+        addAndMakeVisible (tab);
+    }
+
+    mixerTab.onClick = [this] { setBottomPanel (0); };
+    rackTab.onClick  = [this] { setBottomPanel (1); };
+    pianoTab.onClick = [this] { setBottomPanel (2); };
+
+    channelRack.onChannelSelected = [this] (int index)
+    {
+        pianoRoll.setChannel (index);
+    };
 
     statusLabel.setFont (LoxLookAndFeel::labelFont (11.0f));
     statusLabel.setColour (juce::Label::textColourId, LoxLookAndFeel::textDim());
@@ -262,6 +283,8 @@ MainComponent::MainComponent()
     setWantsKeyboardFocus (true);
 
     lastUsedFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+
+    setBottomPanel (0);
 
     setStatus ("Ready");
     refreshUi();
@@ -341,6 +364,8 @@ void MainComponent::refreshUi()
 
     playlist.refreshFromProject();
     mixer.refreshFromProject();
+    channelRack.refreshFromProject();
+    pianoRoll.refreshFromProject();
     updateBrowser();
 
     juce::String title = "Lox Studio - " + project.getProjectName();
@@ -397,6 +422,8 @@ void MainComponent::timerCallback()
 
     playlist.updatePlayhead (position);
     mixer.updateMeters();
+    channelRack.updateMeters();
+    pianoRoll.setPlayheadSeconds (position);
 }
 
 void MainComponent::setStatus (const juce::String& message)
@@ -422,6 +449,21 @@ juce::String MainComponent::formatPosition (double seconds) const
 int MainComponent::getNumTracks() const
 {
     return project.getNumTracks();
+}
+
+int MainComponent::getNumInstrumentChannels() const
+{
+    return (int) project.data.channels.size();
+}
+
+int MainComponent::getTotalNotes() const
+{
+    int total = 0;
+
+    for (const auto& channel : project.data.channels)
+        total += (int) channel.notes.size();
+
+    return total;
 }
 
 int MainComponent::getTotalClips() const
@@ -734,6 +776,54 @@ void MainComponent::loadDemoContent (const juce::File& folder)
     addClip (padTrack,   pad,   4.0, 12.0);
     addClip (leadTrack,  lead,  8.0, 8.0);
 
+    // Instrument channels with a pattern, so the channel rack and piano roll are alive.
+    project.data.channels.clear();
+    project.data.patternLengthSteps = 16;
+
+    auto addChannel = [this] (const juce::String& name, juce::uint32 colour,
+                              int waveform, float cutoff, float release)
+    {
+        Channel channel;
+        channel.name = name;
+        channel.colour = colour;
+        channel.gainDb = -6.0f;
+        channel.patch.waveform = waveform;
+        channel.patch.cutoff = cutoff;
+        channel.patch.release = release;
+        channel.patch.levelDb = -9.0f;
+        project.data.channels.push_back (channel);
+        return (int) project.data.channels.size() - 1;
+    };
+
+    const int bassChannel = addChannel ("Bass Synth", 0xff9d7bff, (int) Waveform::saw, 900.0f, 0.15f);
+    const int leadChannel = addChannel ("Lead Synth", 0xfff7c948, (int) Waveform::square, 4200.0f, 0.3f);
+
+    const int bassSteps[4] = { 0, 6, 8, 14 };
+    const int bassPitches[4] = { 33, 33, 40, 36 };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        Note note;
+        note.step = bassSteps[i];
+        note.lengthSteps = 2;
+        note.pitch = bassPitches[i];
+        note.velocity = 0.9f;
+        project.data.channels[(size_t) bassChannel].notes.push_back (note);
+    }
+
+    const int leadSteps[8] = { 0, 2, 4, 7, 8, 10, 12, 14 };
+    const int leadPitches[8] = { 69, 72, 76, 72, 69, 76, 74, 72 };
+
+    for (int i = 0; i < 8; ++i)
+    {
+        Note note;
+        note.step = leadSteps[i];
+        note.lengthSteps = 1;
+        note.pitch = leadPitches[i];
+        note.velocity = 0.75f;
+        project.data.channels[(size_t) leadChannel].notes.push_back (note);
+    }
+
     project.notifyChanged();
     rebuildEngineState();
     refreshUi();
@@ -763,10 +853,42 @@ void MainComponent::resized()
 
     browser.setBounds (bounds.removeFromLeft (260));
 
-    const int mixerHeight = juce::jlimit (160, 260, bounds.getHeight() / 3);
-    mixer.setBounds (bounds.removeFromBottom (mixerHeight));
+    const int bottomHeight = juce::jlimit (220, 340, bounds.getHeight() / 2);
+    auto bottom = bounds.removeFromBottom (bottomHeight);
+    auto tabBar = bottom.removeFromTop (28);
+
+    const int tabWidth = 108;
+
+    mixerTab.setBounds (tabBar.removeFromLeft (tabWidth).reduced (2, 3));
+    rackTab.setBounds (tabBar.removeFromLeft (tabWidth + 20).reduced (2, 3));
+    pianoTab.setBounds (tabBar.removeFromLeft (tabWidth + 20).reduced (2, 3));
+
+    mixer.setBounds (bottom);
+    channelRack.setBounds (bottom);
+    pianoRoll.setBounds (bottom);
 
     playlist.setBounds (bounds);
+}
+
+void MainComponent::showPanel (int index)
+{
+    setBottomPanel (index);
+}
+
+void MainComponent::setBottomPanel (int index)
+{
+    activeBottomPanel = juce::jlimit (0, 2, index);
+
+    mixer.setVisible (activeBottomPanel == 0);
+    channelRack.setVisible (activeBottomPanel == 1);
+    pianoRoll.setVisible (activeBottomPanel == 2);
+
+    mixerTab.setColour (juce::TextButton::buttonColourId,
+                        activeBottomPanel == 0 ? LoxLookAndFeel::accentDark() : LoxLookAndFeel::panelRaised());
+    rackTab.setColour (juce::TextButton::buttonColourId,
+                       activeBottomPanel == 1 ? LoxLookAndFeel::accentDark() : LoxLookAndFeel::panelRaised());
+    pianoTab.setColour (juce::TextButton::buttonColourId,
+                        activeBottomPanel == 2 ? LoxLookAndFeel::accentDark() : LoxLookAndFeel::panelRaised());
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)

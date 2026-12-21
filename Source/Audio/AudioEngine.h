@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Audio/AudioFileCache.h"
+#include "Audio/Synth.h"
 #include "Core/ProjectModel.h"
 
 namespace lox
@@ -33,6 +34,33 @@ struct TrackPlayback
     std::vector<ClipPlayback> clips;
 };
 
+struct NotePlayback
+{
+    double startBeats = 0.0;
+    double lengthBeats = 1.0;
+    int pitch = 60;
+    float velocity = 0.8f;
+};
+
+struct ChannelPlayback
+{
+    juce::String name;
+    juce::uint32 colour = 0xff4cc2ff;
+    float gainDb = 0.0f;
+    float pan = 0.0f;
+    bool muted = false;
+    bool soloed = false;
+    PatchValues patch;
+    std::vector<NotePlayback> notes;
+};
+
+struct PatternState
+{
+    int lengthSteps = 16;
+    double stepsPerBeat = 4.0;
+    std::vector<ChannelPlayback> channels;
+};
+
 /** An immutable snapshot of everything the audio thread needs. Swapped in atomically. */
 struct PlaybackState
 {
@@ -47,6 +75,7 @@ struct PlaybackState
     int    timeSigNum = 4;
     int    timeSigDen = 4;
     double lengthBeats = 64.0;
+    PatternState pattern;
 
     double getSamplesPerBeat() const noexcept { return sampleRate * 60.0 / juce::jmax (20.0, bpm); }
     double getSecondsPerBeat() const noexcept { return 60.0 / juce::jmax (20.0, bpm); }
@@ -67,6 +96,7 @@ class AudioEngine
 {
 public:
     static constexpr int maxTracks = 128;
+    static constexpr int maxChannels = 32;
 
     AudioEngine();
     ~AudioEngine() = default;
@@ -91,6 +121,9 @@ public:
 
     float getTrackPeak (int trackIndex) const noexcept;
 
+    /** Peak of an instrument channel (channel rack meters). */
+    float getChannelPeak (int channelIndex) const noexcept;
+
     /** Master output peak; channel 0 = left, 1 = right. */
     float getMasterPeak (int channel = 0) const noexcept;
     double getSampleRate() const noexcept       { return currentSampleRate; }
@@ -107,7 +140,7 @@ public:
                               int numChannels,
                               juce::String& errorMessage);
 
-    /** Mixes one block. Public so tests can drive it directly. */
+    /** Mixes one block of audio clips. Public so tests can drive it directly. */
     static void mixBlock (const PlaybackState& state,
                           double positionSeconds,
                           int numSamples,
@@ -115,8 +148,20 @@ public:
                           int outputOffset,
                           float* trackPeaks);
 
+    /** Renders the pattern's instrument channels for one block and adds them to the output. */
+    static void renderSynthBlock (const PlaybackState& state,
+                                  SynthBank& bank,
+                                  double positionSeconds,
+                                  int numSamples,
+                                  juce::AudioBuffer<float>& output,
+                                  int outputOffset,
+                                  juce::AudioBuffer<float>& scratch,
+                                  std::vector<juce::MidiBuffer>& midiBuffers,
+                                  float* channelPeaks);
+
 private:
     void publishPeaks (const float* peaks, int numTracks, float blockPeakL, float blockPeakR, double blockSeconds);
+    void syncSynthBank (const PlaybackState& state);
 
     // Accessed only through std::atomic_load / std::atomic_store (C++17).
     std::shared_ptr<const PlaybackState> state;
@@ -127,6 +172,13 @@ private:
     std::atomic<float> masterPeakLeft { 0.0f };
     std::atomic<float> masterPeakRight { 0.0f };
     std::atomic<float> trackPeak[maxTracks];
+    std::atomic<float> channelPeak[maxChannels];
+
+    std::shared_ptr<SynthBank> synthBank;
+    std::vector<std::shared_ptr<SynthBank>> bankKeepAlive;
+    juce::AudioBuffer<float> synthScratch;
+    std::vector<juce::MidiBuffer> midiBuffers;
+    std::atomic<bool> needsAllNotesOff { false };
 
     double currentSampleRate = 44100.0;
     int    currentBlockSize = 512;

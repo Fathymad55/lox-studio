@@ -27,17 +27,23 @@ buttons.
 - **Export**: offline render of the arrangement to 24-bit WAV.
 - **Audio devices**: device, sample rate and buffer size selection (WASAPI /
   DirectSound on Windows) through the standard JUCE device panel.
-- **Tests**: `tests/engine_tests.cpp` (55 headless checks: mix level, gain,
+- **Instrument channels (phase 2)**: a polyphonic subtractive synth per channel
+  (saw/square/sine/triangle with PolyBLEP anti-aliasing, resonant TPT low-pass
+  filter, ADSR, level), a channel rack with a 16/32/64 step sequencer, per-channel
+  mute/solo/meter, and a piano roll with note drawing, dragging, deleting and a
+  velocity lane. Pattern notes play in sync with the audio clips.
+- **Tests**: `tests/engine_tests.cpp` (77 headless checks: mix level, gain,
   pan, mute, solo, transport, loop, metronome, project round trip, missing
-  files, timeline maths) plus `Lox Studio.exe --selftest` which exercises the
-  app itself (export, save, reopen, UI render) on Windows.
+  files, timeline maths, synth pitch/velocity/filter, pattern timing, channel
+  save/load) plus `Lox Studio.exe --selftest` which exercises the app itself
+  (export, save, reopen, UI render) on Windows.
 
 ## Not built yet
 
-Piano roll, channel rack / step sequencer, MIDI, automation, VST3 hosting,
-built-in effects, internal instruments, recording, Arabic maqam tools, MP3/FLAC
-export, undo/redo, dockable panels, themes, extension API. The engine and the
-project format are structured so these can be added without touching the audio
+MIDI input/export, automation, VST3 hosting, built-in effects (reverb, delay,
+EQ...), drum sampler channels, recording, Arabic maqam tools, MP3/FLAC export,
+undo/redo, dockable panels, themes, extension API. The engine and the project
+format are structured so these can be added without touching the audio
 callback.
 
 ## Build
@@ -69,6 +75,7 @@ and `LoxEngineTests.exe`.
 | Ctrl+E | Export mix to WAV |
 | Ctrl+I | Import audio |
 | Ctrl+D | Duplicate the selected clip |
+| Tab bar | Switch between MIXER, CHANNEL RACK and PIANO ROLL |
 
 ## Licence
 

@@ -439,6 +439,140 @@ int main()
         check (std::abs (state->getContentLengthSeconds() - 34.0) < 1.0e-9, "content length is clip end");
     }
 
+
+    //--------------------------------------------------------------------------
+    std::printf ("\n[7] Instrument channels: synth, pattern, notes\n");
+    {
+        ProjectModel model;
+        model.createEmpty ("Synth");
+        model.data.tracks[0].clips.clear();
+        model.data.tracks[1].clips.clear();
+        model.data.channels.clear();
+        model.data.bpm = 120.0;
+        model.data.patternLengthSteps = 16;
+
+        const int ch = model.addChannel ("Lead", 0xff43d39e);
+        check (ch == 0, "channel added");
+
+        Channel& channel = model.data.channels[0];
+        channel.patch.waveform = (int) Waveform::saw;
+        channel.patch.cutoff = 6000.0f;
+        channel.patch.attack = 0.002f;
+        channel.patch.decay = 0.05f;
+        channel.patch.sustain = 0.9f;
+        channel.patch.release = 0.05f;
+        channel.patch.levelDb = -9.0f;
+        channel.gainDb = 0.0f;
+
+        model.addNote (0, Note { 0, 8, 69, 0.9f });
+        check (model.data.channels[0].notes.size() == 1, "note added");
+
+        AudioFileCache cache;
+        auto out = renderProject (model, cache, "synth-note.wav");
+        auto audio = readWav (out);
+
+        check (audio.ok, "synth-only project renders a WAV");
+        check (peakOf (audio, 0) > 0.02f, "synth produces audio", "peak " + juce::String (peakOf (audio, 0), 3));
+
+        if (audio.ok && audio.buffer.getNumSamples() > 0)
+        {
+            const float* data = audio.buffer.getReadPointer (0);
+            const int n = juce::jmin (audio.buffer.getNumSamples(), (int) (0.6 * audio.sampleRate));
+            int crossings = 0;
+
+            for (int i = 1; i < n; ++i)
+                if ((data[i - 1] <= 0.0f && data[i] > 0.0f) || (data[i - 1] >= 0.0f && data[i] < 0.0f))
+                    ++crossings;
+
+            const double estimated = (double) crossings / 2.0 / ((double) n / audio.sampleRate);
+            check (estimated > 380.0 && estimated < 500.0, "synth plays the right pitch (A4 ~440 Hz)",
+                   juce::String (estimated, 1) + " Hz");
+        }
+
+        if (audio.ok)
+        {
+            const int from = (int) (1.3 * audio.sampleRate);
+            const int count = juce::jmin (audio.buffer.getNumSamples() - from, (int) (0.4 * audio.sampleRate));
+
+            if (count > 0)
+                check (audio.buffer.getMagnitude (0, from, count) < 0.01f, "synth stops after the note ends",
+                       juce::String (audio.buffer.getMagnitude (0, from, count), 4));
+        }
+
+        model.data.channels[0].notes[0].velocity = 0.2f;
+        auto quiet = readWav (renderProject (model, cache, "synth-quiet.wav"));
+        check (peakOf (quiet, 0) < peakOf (audio, 0), "lower velocity is quieter",
+               juce::String (peakOf (quiet, 0), 3) + " vs " + juce::String (peakOf (audio, 0), 3));
+        model.data.channels[0].notes[0].velocity = 0.9f;
+
+        model.data.channels[0].muted = true;
+        auto muted = readWav (renderProject (model, cache, "synth-muted.wav"));
+        check (peakOf (muted, 0) < 1.0e-4f, "muted instrument channel is silent");
+        model.data.channels[0].muted = false;
+
+        auto singleRef = readWav (renderProject (model, cache, "synth-single-ref.wav"));
+        const int ch2 = model.addChannel ("Bass", 0xffffa53d);
+        model.data.channels[(size_t) ch2].patch = model.data.channels[0].patch;
+        model.data.channels[(size_t) ch2].gainDb = 0.0f;
+        model.addNote (ch2, Note { 0, 8, 69, 0.9f });
+        auto doubled = readWav (renderProject (model, cache, "synth-doubled.wav"));
+        check (rmsOf (doubled, 0) > rmsOf (singleRef, 0) * 1.7f, "two instrument channels sum",
+               juce::String (rmsOf (doubled, 0), 3) + " vs " + juce::String (rmsOf (singleRef, 0), 3));
+        model.removeChannel (ch2);
+
+        model.data.channels[0].patch.cutoff = 120.0f;
+        auto filtered = readWav (renderProject (model, cache, "synth-filtered.wav"));
+        check (peakOf (filtered, 0) < peakOf (audio, 0) * 0.5f, "low filter cutoff reduces level",
+               juce::String (peakOf (filtered, 0), 3));
+        model.data.channels[0].patch.cutoff = 6000.0f;
+
+        model.data.channels[0].notes.clear();
+        model.addNote (0, Note { 0, 2, 69, 0.9f });
+        model.addNote (0, Note { 8, 2, 69, 0.9f });
+        auto pattern = readWav (renderProject (model, cache, "synth-pattern.wav"));
+
+        if (pattern.ok)
+        {
+            auto magnitudeAt = [&pattern] (double seconds)
+            {
+                const int start = (int) (seconds * pattern.sampleRate);
+                const int count = juce::jmin (pattern.buffer.getNumSamples() - start, (int) (0.08 * pattern.sampleRate));
+                return count > 0 ? pattern.buffer.getMagnitude (0, start, count) : 0.0f;
+            };
+
+            check (magnitudeAt (0.02) > 0.02f, "first step sounds at the start");
+            check (magnitudeAt (1.02) > 0.02f, "step 8 sounds one beat later (16ths at 120 BPM)");
+            check (magnitudeAt (0.55) < 0.01f, "nothing sounds between the steps",
+                   juce::String (magnitudeAt (0.55), 4));
+        }
+
+        const auto projectFile = folder.getChildFile ("synth-project.lox");
+        juce::String saveError;
+        check (model.save (projectFile, saveError), "project with instruments saves", saveError);
+
+        ProjectModel loadedSynth;
+        juce::String loadError;
+        check (loadedSynth.load (projectFile, loadError), "project with instruments loads", loadError);
+        check (loadedSynth.data.channels.size() == 1, "channels survive save/load",
+               juce::String ((int) loadedSynth.data.channels.size()));
+        check (loadedSynth.data.channels[0].notes.size() == 2, "notes survive save/load");
+        check (loadedSynth.data.channels[0].notes[1].step == 8, "note position survives");
+        check (std::abs (loadedSynth.data.channels[0].patch.cutoff - 6000.0f) < 1.0f, "patch survives save/load");
+        check (loadedSynth.data.patternLengthSteps == 16, "pattern length survives");
+
+        ProjectModel empty;
+        empty.createEmpty ("Empty");
+        empty.data.tracks[0].clips.clear();
+        empty.data.tracks[1].clips.clear();
+        empty.data.channels.clear();
+        AudioFileCache cache2;
+        auto emptyState = AudioEngine::buildState (empty, cache2, sr);
+        juce::String emptyError;
+        check (! AudioEngine::renderToFile (*emptyState, folder.getChildFile ("empty-synth.wav"), 2, emptyError),
+               "empty project is refused on export");
+        check (emptyError.isNotEmpty(), "empty export explains why");
+    }
+
     //--------------------------------------------------------------------------
     std::printf ("\n========================================\n");
     std::printf ("%d checks, %d failed\n", checks, failures);

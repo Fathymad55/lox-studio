@@ -7,7 +7,9 @@
 #include "Audio/AudioFileCache.h"
 #include "Core/ProjectModel.h"
 #include "UI/BrowserPanel.h"
+#include "UI/ChannelRackPanel.h"
 #include "UI/MixerPanel.h"
+#include "UI/PianoRollPanel.h"
 #include "UI/PlaylistPanel.h"
 #include "UI/Toolbar.h"
 
@@ -50,8 +52,13 @@ public:
     // Headless helpers (CI screenshot + self test)
     void loadDemoContent (const juce::File& folder);
     juce::Image createUiSnapshot();
+
+    /** 0 = mixer, 1 = channel rack, 2 = piano roll (used by the screenshots). */
+    void showPanel (int index);
     int getNumTracks() const;
     int getTotalClips() const;
+    int getNumInstrumentChannels() const;
+    int getTotalNotes() const;
     juce::String getStatusMessage() const { return statusMessage; }
     bool hasAudioDevice() const { return audioStarted; }
 
@@ -68,6 +75,7 @@ private:
     void chooseFileAndOpen();
     void chooseFileAndSave();
     void chooseExportFile();
+    void setBottomPanel (int index);
 
     ProjectModel project;
     AudioFileCache cache;
@@ -77,6 +85,13 @@ private:
     BrowserPanel browser;
     PlaylistPanel playlist;
     MixerPanel mixer;
+    ChannelRackPanel channelRack;
+    PianoRollPanel pianoRoll;
+
+    juce::TextButton mixerTab { "MIXER" };
+    juce::TextButton rackTab { "CHANNEL RACK" };
+    juce::TextButton pianoTab { "PIANO ROLL" };
+    int activeBottomPanel = 0;
     juce::TooltipWindow tooltips { this, 700 };
     juce::Label statusLabel;
 

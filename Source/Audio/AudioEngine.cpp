@@ -14,6 +14,19 @@ double PlaybackState::getContentLengthSeconds() const
         for (const auto& c : t.clips)
             end = juce::jmax (end, c.startSeconds + c.lengthSeconds);
 
+    bool hasNotes = false;
+
+    for (const auto& c : pattern.channels)
+        if (! c.notes.empty())
+            hasNotes = true;
+
+    if (hasNotes)
+    {
+        const double stepsPerBeat = pattern.stepsPerBeat > 0.0 ? pattern.stepsPerBeat : 4.0;
+        const double patternSeconds = juce::jmax (1, pattern.lengthSteps) / stepsPerBeat * getSecondsPerBeat();
+        end = juce::jmax (end, patternSeconds);
+    }
+
     return end;
 }
 
@@ -21,6 +34,9 @@ double PlaybackState::getContentLengthSeconds() const
 AudioEngine::AudioEngine()
 {
     for (auto& p : trackPeak)
+        p.store (0.0f, std::memory_order_relaxed);
+
+    for (auto& p : channelPeak)
         p.store (0.0f, std::memory_order_relaxed);
 }
 
@@ -33,8 +49,23 @@ void AudioEngine::prepare (double sampleRate, int maxBlockSize)
     for (auto& p : trackPeak)
         p.store (0.0f, std::memory_order_relaxed);
 
+    for (auto& p : channelPeak)
+        p.store (0.0f, std::memory_order_relaxed);
+
     masterPeakLeft.store (0.0f, std::memory_order_relaxed);
     masterPeakRight.store (0.0f, std::memory_order_relaxed);
+
+    synthScratch.setSize (2, currentBlockSize);
+    synthScratch.clear();
+
+    midiBuffers.clear();
+    midiBuffers.resize ((size_t) maxChannels);
+
+    for (auto& buffer : midiBuffers)
+        buffer.ensureSize (4096);
+
+    if (auto bank = std::atomic_load (&synthBank))
+        bank->prepare (currentSampleRate, currentBlockSize);
 }
 
 void AudioEngine::releaseResources()
@@ -45,6 +76,9 @@ void AudioEngine::releaseResources()
 void AudioEngine::setState (std::shared_ptr<const PlaybackState> newState)
 {
     std::atomic_store (&state, newState);
+
+    if (newState != nullptr)
+        syncSynthBank (*newState);
 
     // Keep recent snapshots alive so the audio thread can never be the last owner
     // (which would mean freeing memory inside the audio callback).
@@ -72,6 +106,7 @@ void AudioEngine::play()
 void AudioEngine::stop()
 {
     playing.store (false);
+    needsAllNotesOff.store (true);
 }
 
 void AudioEngine::togglePlay()
@@ -91,6 +126,14 @@ float AudioEngine::getMasterPeak (int channel) const noexcept
 {
     return channel == 1 ? masterPeakRight.load (std::memory_order_relaxed)
                         : masterPeakLeft.load (std::memory_order_relaxed);
+}
+
+float AudioEngine::getChannelPeak (int channelIndex) const noexcept
+{
+    if (channelIndex < 0 || channelIndex >= maxChannels)
+        return 0.0f;
+
+    return channelPeak[channelIndex].load (std::memory_order_relaxed);
 }
 
 float AudioEngine::getTrackPeak (int trackIndex) const noexcept
@@ -129,11 +172,19 @@ void AudioEngine::process (juce::AudioBuffer<float>& buffer)
 
     auto st = std::atomic_load (&state);
 
+    auto bank = std::atomic_load (&synthBank);
+
     if (st == nullptr || ! playing.load (std::memory_order_relaxed) || numSamples <= 0)
     {
+        if (bank != nullptr && needsAllNotesOff.exchange (false))
+            bank->allNotesOff();
+
         const float decay = 0.85f;
 
         for (auto& p : trackPeak)
+            p.store (p.load (std::memory_order_relaxed) * decay, std::memory_order_relaxed);
+
+        for (auto& p : channelPeak)
             p.store (p.load (std::memory_order_relaxed) * decay, std::memory_order_relaxed);
 
         masterPeakLeft.store (masterPeakLeft.load (std::memory_order_relaxed) * decay, std::memory_order_relaxed);
@@ -148,6 +199,7 @@ void AudioEngine::process (juce::AudioBuffer<float>& buffer)
     const bool loopValid = st->loop && loopEnd > loopStart + 1.0e-6;
 
     float peaks[maxTracks] = {};
+    float channelPeaksBlock[maxChannels] = {};
     double pos = positionSeconds.load (std::memory_order_relaxed);
     int done = 0;
     int guard = 0;
@@ -173,6 +225,19 @@ void AudioEngine::process (juce::AudioBuffer<float>& buffer)
         float blockPeaks[maxTracks] = {};
         mixBlock (*st, pos, chunk, buffer, done, blockPeaks);
 
+        if (bank != nullptr)
+        {
+            float channelPeaksNow[maxChannels] = {};
+            const int scratchSamples = juce::jmin (chunk, synthScratch.getNumSamples());
+
+            if (scratchSamples > 0)
+                renderSynthBlock (*st, *bank, pos, scratchSamples, buffer, done, synthScratch,
+                                  midiBuffers, channelPeaksNow);
+
+            for (int i = 0; i < maxChannels; ++i)
+                channelPeaksBlock[i] = juce::jmax (channelPeaksBlock[i], channelPeaksNow[i]);
+        }
+
         for (int i = 0; i < maxTracks; ++i)
             peaks[i] = juce::jmax (peaks[i], blockPeaks[i]);
 
@@ -188,6 +253,13 @@ void AudioEngine::process (juce::AudioBuffer<float>& buffer)
     const float blockPeakR = buffer.getNumChannels() > 1 ? buffer.getMagnitude (1, 0, numSamples) : blockPeakL;
 
     publishPeaks (peaks, (int) st->tracks.size(), blockPeakL, blockPeakR, (double) numSamples / sr);
+
+    const float channelDecay = (float) std::exp (-((double) numSamples / sr) / 0.25);
+
+    for (int i = 0; i < maxChannels; ++i)
+        channelPeak[i].store (juce::jmax (channelPeak[i].load (std::memory_order_relaxed) * channelDecay,
+                                         channelPeaksBlock[i]),
+                              std::memory_order_relaxed);
 }
 
 //==============================================================================
@@ -396,7 +468,160 @@ std::shared_ptr<PlaybackState> AudioEngine::buildState (const ProjectModel& proj
         st->tracks.push_back (tp);
     }
 
+    st->pattern.lengthSteps = juce::jmax (1, p.patternLengthSteps);
+    st->pattern.stepsPerBeat = (double) juce::jmax (1, p.stepsPerBeat);
+    const double beatsPerStep = 1.0 / st->pattern.stepsPerBeat;
+
+    for (const auto& channel : p.channels)
+    {
+        ChannelPlayback cp;
+        cp.name = channel.name;
+        cp.colour = channel.colour;
+        cp.gainDb = channel.gainDb;
+        cp.pan = channel.pan;
+        cp.muted = channel.muted;
+        cp.soloed = channel.soloed;
+        cp.patch = channel.patch;
+
+        for (const auto& note : channel.notes)
+        {
+            NotePlayback np;
+            np.startBeats = note.step * beatsPerStep;
+            np.lengthBeats = juce::jmax (1, note.lengthSteps) * beatsPerStep;
+            np.pitch = note.pitch;
+            np.velocity = note.velocity;
+            cp.notes.push_back (np);
+        }
+
+        st->pattern.channels.push_back (cp);
+    }
+
     return st;
+}
+
+void AudioEngine::syncSynthBank (const PlaybackState& state)
+{
+    const int needed = (int) state.pattern.channels.size();
+    auto bank = std::atomic_load (&synthBank);
+
+    if (bank == nullptr || bank->getNumChannels() != needed)
+    {
+        auto newBank = std::make_shared<SynthBank> (needed);
+        newBank->prepare (currentSampleRate, currentBlockSize);
+
+        bank = newBank;
+        bankKeepAlive.push_back (newBank);
+
+        if (bankKeepAlive.size() > 8)
+            bankKeepAlive.erase (bankKeepAlive.begin());
+
+        std::atomic_store (&synthBank, newBank);
+    }
+
+    for (int i = 0; i < needed; ++i)
+        if (auto* channel = bank->getChannel (i))
+            channel->setPatch (state.pattern.channels[(size_t) i].patch);
+}
+
+void AudioEngine::renderSynthBlock (const PlaybackState& state,
+                                    SynthBank& bank,
+                                    double positionSeconds,
+                                    int numSamples,
+                                    juce::AudioBuffer<float>& output,
+                                    int outputOffset,
+                                    juce::AudioBuffer<float>& scratch,
+                                    std::vector<juce::MidiBuffer>& midiBuffers,
+                                    float* channelPeaks)
+{
+    const auto& pattern = state.pattern;
+
+    if (pattern.channels.empty() || numSamples <= 0)
+        return;
+
+    const double sampleRate = state.sampleRate > 0.0 ? state.sampleRate : 44100.0;
+    const double beatsPerSecond = juce::jmax (1.0, state.bpm) / 60.0;
+    const double blockStartBeat = positionSeconds * beatsPerSecond;
+    const double blockEndBeat = (positionSeconds + (double) numSamples / sampleRate) * beatsPerSecond;
+    const double stepsPerBeat = pattern.stepsPerBeat > 0.0 ? pattern.stepsPerBeat : 4.0;
+    const double patternBeats = juce::jmax (1, pattern.lengthSteps) / stepsPerBeat;
+
+    bool anySolo = false;
+
+    for (const auto& c : pattern.channels)
+        if (c.soloed)
+            anySolo = true;
+
+    const int numOutChannels = output.getNumChannels();
+
+    for (int ci = 0; ci < (int) pattern.channels.size(); ++ci)
+    {
+        const auto& channel = pattern.channels[(size_t) ci];
+        float peak = 0.0f;
+
+        if (! channel.muted && (! anySolo || channel.soloed))
+        {
+            if (ci >= (int) midiBuffers.size())
+                break;
+
+            auto& midi = midiBuffers[(size_t) ci];
+            midi.clear();
+
+            const int firstRepeat = (int) std::floor (blockStartBeat / patternBeats) - 1;
+            const int lastRepeat  = (int) std::floor (blockEndBeat / patternBeats) + 1;
+
+            for (const auto& note : channel.notes)
+            {
+                for (int repeat = firstRepeat; repeat <= lastRepeat; ++repeat)
+                {
+                    const double noteStart = repeat * patternBeats + note.startBeats;
+                    const double noteEnd = noteStart + note.lengthBeats;
+
+                    if (noteStart >= blockStartBeat && noteStart < blockEndBeat)
+                    {
+                        const int offset = juce::jlimit (0, numSamples - 1,
+                                                         (int) std::round ((noteStart - blockStartBeat) / beatsPerSecond * sampleRate));
+                        midi.addEvent (juce::MidiMessage::noteOn (1, note.pitch, note.velocity), offset);
+                    }
+
+                    if (noteEnd >= blockStartBeat && noteEnd < blockEndBeat)
+                    {
+                        const int offset = juce::jlimit (0, numSamples - 1,
+                                                         (int) std::round ((noteEnd - blockStartBeat) / beatsPerSecond * sampleRate));
+                        midi.addEvent (juce::MidiMessage::noteOff (1, note.pitch), offset);
+                    }
+                }
+            }
+
+            scratch.clear();
+            bank.render (ci, scratch, midi, 0, numSamples);
+
+            const float gain = juce::Decibels::decibelsToGain (channel.gainDb, -60.0f);
+            const float angle = (juce::jlimit (-1.0f, 1.0f, channel.pan) + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+            const float gainL = gain * std::cos (angle) * juce::MathConstants<float>::sqrt2;
+            const float gainR = gain * std::sin (angle) * juce::MathConstants<float>::sqrt2;
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float l = scratch.getSample (0, i) * gainL;
+                const float r = scratch.getNumChannels() > 1 ? scratch.getSample (1, i) * gainR : l;
+
+                if (numOutChannels > 0)
+                {
+                    output.addSample (0, outputOffset + i, l);
+                    peak = juce::jmax (peak, std::abs (l));
+                }
+
+                if (numOutChannels > 1)
+                {
+                    output.addSample (1, outputOffset + i, r);
+                    peak = juce::jmax (peak, std::abs (r));
+                }
+            }
+        }
+
+        if (channelPeaks != nullptr && ci < maxChannels)
+            channelPeaks[ci] = peak;
+    }
 }
 
 bool AudioEngine::renderToFile (const PlaybackState& state,
@@ -422,9 +647,15 @@ bool AudioEngine::renderToFile (const PlaybackState& state,
             if (c.audio != nullptr && c.audio->ok)
                 anyLoadedAudio = true;
 
-    if (! anyLoadedAudio)
+    bool hasNotes = false;
+
+    for (const auto& c : state.pattern.channels)
+        if (! c.notes.empty())
+            hasNotes = true;
+
+    if (! anyLoadedAudio && ! hasNotes)
     {
-        errorMessage = "No clip audio could be loaded, so there is nothing to export.";
+        errorMessage = "No clip audio and no pattern notes, so there is nothing to export.";
         return false;
     }
     const juce::int64 totalSamples = (juce::int64) std::ceil ((endSeconds + 0.25) * sampleRate);
@@ -453,6 +684,20 @@ bool AudioEngine::renderToFile (const PlaybackState& state,
 
     const int blockSize = 1024;
     juce::AudioBuffer<float> buffer (channels, blockSize);
+
+    SynthBank bank ((int) state.pattern.channels.size());
+    bank.prepare (sampleRate, blockSize);
+
+    for (int i = 0; i < (int) state.pattern.channels.size(); ++i)
+        if (auto* channel = bank.getChannel (i))
+            channel->setPatch (state.pattern.channels[(size_t) i].patch);
+
+    juce::AudioBuffer<float> scratch (2, blockSize);
+    std::vector<juce::MidiBuffer> midiBuffers ((size_t) juce::jmax (1, AudioEngine::maxChannels));
+
+    for (auto& midi : midiBuffers)
+        midi.ensureSize (4096);
+
     juce::int64 done = 0;
     bool ok = true;
 
@@ -461,6 +706,7 @@ bool AudioEngine::renderToFile (const PlaybackState& state,
         const int n = (int) juce::jmin ((juce::int64) blockSize, totalSamples - done);
         buffer.clear();
         mixBlock (state, (double) done / sampleRate, n, buffer, 0, nullptr);
+        renderSynthBlock (state, bank, (double) done / sampleRate, n, buffer, 0, scratch, midiBuffers, nullptr);
         buffer.applyGain (state.masterGain);
 
         if (! writer->writeFromAudioSampleBuffer (buffer, 0, n))

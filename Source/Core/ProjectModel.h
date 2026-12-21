@@ -5,6 +5,8 @@
 
 #include <vector>
 
+#include "Audio/Synth.h"
+
 namespace lox
 {
 
@@ -29,6 +31,28 @@ struct Track
     std::vector<Clip> clips;
 };
 
+/** One note in a channel's pattern. Times are 16th-note steps inside the pattern. */
+struct Note
+{
+    int   step = 0;
+    int   lengthSteps = 1;
+    int   pitch = 60;
+    float velocity = 0.8f;
+};
+
+/** An instrument channel: a synth patch plus its pattern notes. */
+struct Channel
+{
+    juce::String name;
+    juce::uint32 colour = 0xff4cc2ff;
+    float gainDb = 0.0f;
+    float pan    = 0.0f;
+    bool  muted  = false;
+    bool  soloed = false;
+    PatchValues patch;
+    std::vector<Note> notes;
+};
+
 struct Project
 {
     juce::String name = "Untitled";
@@ -40,7 +64,10 @@ struct Project
     double loopEndBeats   = 16.0;
     bool   metronome = false;
     float  masterGain = 0.8f;
+    int    stepsPerBeat = 4;         // 16th notes
+    int    patternLengthSteps = 16;
     std::vector<Track> tracks;
+    std::vector<Channel> channels;
 };
 
 /**
@@ -85,6 +112,11 @@ public:
     /** Adds a clip and returns its index inside the track (or -1). */
     int addClip (int trackIndex, const juce::File& audioFile, double startBeats, double lengthBeats);
     void removeClip (int trackIndex, int clipIndex);
+
+    int addChannel (const juce::String& name, juce::uint32 colour);
+    void removeChannel (int index);
+    int addNote (int channelIndex, const Note& note);
+    void removeNote (int channelIndex, int noteIndex);
 
     double getLengthBeats() const;
     juce::StringArray findMissingFiles() const;

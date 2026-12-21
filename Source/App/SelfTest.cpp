@@ -98,6 +98,10 @@ int runSelfTest (const juce::File& outputFolder)
            juce::String (component.getNumTracks()));
     check (component.getTotalClips() == 6, "demo project has six clips",
            juce::String (component.getTotalClips()));
+    check (component.getNumInstrumentChannels() == 2, "demo project has two instrument channels",
+           juce::String (component.getNumInstrumentChannels()));
+    check (component.getTotalNotes() == 12, "demo pattern has twelve notes",
+           juce::String (component.getTotalNotes()));
 
     //--------------------------------------------------------------------------
     juce::String error;
@@ -153,6 +157,30 @@ int runSelfTest (const juce::File& outputFolder)
 
     check (pngWritten && pngFile.existsAsFile() && pngFile.getSize() > 20000,
            "UI snapshot written as PNG", juce::String (pngFile.getSize()) + " bytes");
+
+    // Channel rack and piano roll snapshots, so the release shows all three panels.
+    const char* extraPanels[2] = { "ui-rack.png", "ui-piano.png" };
+
+    for (int panel = 1; panel <= 2; ++panel)
+    {
+        component.showPanel (panel);
+        const auto image = component.createUiSnapshot();
+        const auto file = outputFolder.getChildFile (extraPanels[panel - 1]);
+        file.deleteFile();
+        bool written = false;
+
+        if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+        {
+            juce::PNGImageFormat format;
+            written = format.writeImageToStream (image, *stream);
+        }
+
+        check (written && file.existsAsFile() && file.getSize() > 15000,
+               juce::String ("UI snapshot for panel ") + juce::String (panel) + " written",
+               juce::String (file.getSize()) + " bytes");
+    }
+
+    component.showPanel (0);
 
     //--------------------------------------------------------------------------
     // Audio device layer: on a build machine there may be no sound card, so this

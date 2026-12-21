@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LoxStudio VERSION 0.1.1 LANGUAGES C CXX)
+project(LoxStudio VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,7 @@ FetchContent_MakeAvailable(JUCE)
 set(LOX_CORE_SOURCES
     Source/Core/ProjectModel.cpp
     Source/Audio/AudioFileCache.cpp
+    Source/Audio/Synth.cpp
     Source/Audio/AudioEngine.cpp)
 
 set(LOX_DEFINITIONS
@@ -49,6 +50,8 @@ target_sources(LoxStudio PRIVATE
     Source/UI/MixerPanel.cpp
     Source/UI/MeterComponent.cpp
     Source/UI/Dialogs.cpp
+    Source/UI/ChannelRackPanel.cpp
+    Source/UI/PianoRollPanel.cpp
     ${LOX_CORE_SOURCES})
 
 target_compile_definitions(LoxStudio PRIVATE
